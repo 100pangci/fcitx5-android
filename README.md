@@ -4,11 +4,13 @@
 
 ## Download
 
+The links and signing fingerprints below refer to upstream distributions. To build this checkout locally, follow the [build instructions](#build).
+
 [<img src="https://github.com/rubenpgrady/get-it-on-github/raw/refs/heads/main/get-it-on-github.png" alt="Git it on GitHub" width="207" height="80">](https://github.com/fcitx5-android/fcitx5-android/releases/latest)
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" width="207" height="80">](https://f-droid.org/packages/org.fcitx.fcitx5.android)
 [<img alt="Get it on Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" width="207" height="80">](https://play.google.com/store/apps/details?id=org.fcitx.fcitx5.android)
 
-You can also download the **latest CI build** on our Jeninks server: [![build status](https://img.shields.io/jenkins/build.svg?jobUrl=https://jenkins.fcitx-im.org/job/android/job/fcitx5-android/)](https://jenkins.fcitx-im.org/job/android/job/fcitx5-android/)
+You can also download the **latest CI build** on our Jenkins server: [![build status](https://img.shields.io/jenkins/build.svg?jobUrl=https://jenkins.fcitx-im.org/job/android/job/fcitx5-android/)](https://jenkins.fcitx-im.org/job/android/job/fcitx5-android/)
 
 > [!NOTE]
 > APKs downloaded from GitHub Release/F-Droid/Jenkins have the same signature, which means they're compatible when upgrading, but Google Play's do not.
@@ -34,7 +36,7 @@ In case you want Fcitx5 on other platforms: [macOS](https://github.com/fcitx-con
 
 - English (with spell check)
 - Chinese
-  - Pinyin, Shuangpin, Wubi, Cangjie and custom tables (built-in, powered by [fcitx5-chinese-addons](https://github.com/fcitx/fcitx5-chinese-addons))
+  - Pinyin, Shuangpin, Wubi and custom tables (built-in, powered by [fcitx5-chinese-addons](https://github.com/fcitx/fcitx5-chinese-addons))
   - Zhuyin/Bopomofo (via [Chewing Plugin](./plugin/chewing))
   - Jyutping (via [Jyutping Plugin](./plugin/jyutping/), powered by [libime-jyutping](https://github.com/fcitx/libime-jyutping))
 - Vietnamese (via [UniKey Plugin](./plugin/unikey), supports Telex, VNI and VIQR)
@@ -83,8 +85,9 @@ Discuss on Telegram: [@fcitx5_android_group](https://t.me/fcitx5_android_group) 
 
 ### Dependencies
 
-- Android SDK Platform & Build-Tools 35.
-- Android NDK (Side by side) 25 & CMake 3.22.1, they can be installed using SDK Manager in Android Studio or `sdkmanager` command line.
+- JDK 17 to run Gradle, matching [pull request CI](.github/workflows/pull_request.yml).
+- Android SDK Platform 36 and Build-Tools 36.1.0.
+- Android NDK (Side by side) 28.0.13004108 and CMake 3.31.6.
 - [KDE/extra-cmake-modules](https://github.com/KDE/extra-cmake-modules)
 - GNU Gettext >= 0.20 (for `msgfmt` binary; or install `appstream` if you really have to use gettext <= 0.19.)
 
@@ -106,14 +109,15 @@ Discuss on Telegram: [@fcitx5_android_group](https://t.me/fcitx5_android_group) 
 First, clone this repository and fetch all submodules:
 
 ```shell
-git clone git@github.com:fcitx5-android/fcitx5-android.git
+git clone https://github.com/100pangci/fcitx5-android.git
+cd fcitx5-android
 git submodule update --init --recursive
 ```
 
 Install `extra-cmake-modules` and `gettext` with your system package manager:
 
 ```shell
-# For Arch Linux (Arch has gettext in it's base meta package)
+# For Arch Linux (Arch has gettext in its base meta package)
 sudo pacman -S extra-cmake-modules
 
 # For Debian/Ubuntu
@@ -127,7 +131,13 @@ pacman -S mingw-w64-ucrt-x86_64-extra-cmake-modules mingw-w64-ucrt-x86_64-gettex
 # then add C:\msys64\ucrt64\bin to PATH
 ```
 
-Install Android SDK Platform, Android SDK Build-Tools, Android NDK and cmake via SDK Manager in Android Studio:
+Use SDK Manager in Android Studio or install the default toolchain from a shell:
+
+```shell
+sdkmanager "platforms;android-36" "build-tools;36.1.0" "ndk;28.0.13004108" "cmake;3.31.6"
+```
+
+If Gradle requests another version, check `NDK_VERSION`, `CMAKE_VERSION` and `BUILD_TOOLS_VERSION` and the corresponding Gradle properties in [ProjectExtensions.kt](build-logic/convention/src/main/kotlin/ProjectExtensions.kt).
 
 <details>
 <summary>Detailed steps (screenshots)</summary>
@@ -147,9 +157,26 @@ The current recommended versions are recorded in [Versions.kt](build-logic/conve
 
 </details>
 
-### Trouble-shooting
+### Build the app and plugins
 
-- Android Studio indexing takes forever to complete and cosumes a lot of memory.
+From the project root, use the wrapper (`gradlew.bat` on Windows). To build only the app for an ARM64 device:
+
+```shell
+./gradlew :app:assembleDebug -PbuildABI=arm64-v8a
+```
+
+For the release builds used in CI, run the app and plugin tasks separately:
+
+```shell
+./gradlew :app:assembleRelease
+./gradlew :assembleReleasePlugins
+```
+
+Look in `app/build/outputs/apk/release/` for the app and `plugin/<name>/build/outputs/apk/release/` for each plugin. The app targets API 36 and requires API 23 or later.
+
+### Troubleshooting
+
+- Android Studio indexing takes forever to complete and consumes a lot of memory.
 
     Switch to "Project" view in the "Project" tool window (namely the file tree side bar), right click `lib/fcitx5/src/main/cpp/prebuilt` directory, then select "Mark Directory as > Excluded". You may also need to restart the IDE to interrupt ongoing indexing process.
 
@@ -159,4 +186,4 @@ The current recommended versions are recorded in [Versions.kt](build-logic/conve
 
 ## Nix
 
-Appropriate Android SDK with NDK is available in the development shell.  The `gradlew` should work out-of-the-box, so you can install the app to your phone with `./gradlew installDebug` after applying the patch mentioned above. For development, you may want to install the unstable version of Android Studio, and point the project SDK path to `$ANDROID_SDK_ROOT` defined in the shell. Notice that Android Studio may generate wrong `local.properties` which sets the SDK location to `~/Android/SDK` (installed by SDK Manager). In such case, you need specify `sdk.dir` as the project SDK in that file manually, in case Android Studio sticks to the wrong global SDK.
+Appropriate Android SDK with NDK is available in the development shell.  The `gradlew` should work out-of-the-box, so you can install the app to your phone with `./gradlew :app:installDebug`. For development, you may want to install the unstable version of Android Studio, and point the project SDK path to `$ANDROID_SDK_ROOT` defined in the shell. Notice that Android Studio may generate wrong `local.properties` which sets the SDK location to `~/Android/SDK` (installed by SDK Manager). In such case, you need specify `sdk.dir` as the project SDK in that file manually, in case Android Studio sticks to the wrong global SDK.
